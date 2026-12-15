@@ -3,6 +3,7 @@
  * Copyright (C) 2011 Google, Inc.
  */
 
+#include <linux/dma-buf.h>
 #include <linux/kernel.h>
 #include <linux/file.h>
 #include <linux/fs.h>
@@ -23,8 +24,46 @@ union ion_ioctl_arg {
 	struct ion_fd_data fd;
 	struct ion_old_allocation_data old_allocation;
 	struct ion_handle_data handle;
+	struct ion_custom_data custom;
 #endif
 };
+
+#ifdef CONFIG_ION_LEGACY
+/*
+ * Cache maintenance of the old msm ABI, on top of the dma-buf CPU access ops:
+ * end(TO_DEVICE) cleans, begin(FROM_DEVICE) invalidates.
+ */
+static int ion_legacy_custom(const struct ion_custom_data *custom)
+{
+	unsigned int nr = _IOC_NR(custom->cmd);
+	struct ion_flush_data flush;
+	struct dma_buf *dmabuf;
+	int ret = 0;
+
+	if (_IOC_TYPE(custom->cmd) != ION_IOC_MSM_MAGIC ||
+	    nr > ION_CUSTOM_CLEAN_INV_CACHES_NR)
+		return -ENOTTY;
+
+	/* handle and fd lead the struct and are the same for 32-bit callers */
+	if (copy_from_user(&flush, (void __user *)custom->arg,
+			   offsetof(struct ion_flush_data, vaddr)))
+		return -EFAULT;
+
+	/* handles are fds here, see ION_OLD_IOC_ALLOC */
+	dmabuf = dma_buf_get(flush.fd > 0 ? flush.fd : flush.handle);
+	if (IS_ERR(dmabuf))
+		return PTR_ERR(dmabuf);
+
+	/* clean first, or the invalidate drops what the CPU wrote */
+	if (nr != ION_CUSTOM_INV_CACHES_NR)
+		ret = dma_buf_end_cpu_access(dmabuf, DMA_TO_DEVICE);
+	if (!ret && nr != ION_CUSTOM_CLEAN_CACHES_NR)
+		ret = dma_buf_begin_cpu_access(dmabuf, DMA_FROM_DEVICE);
+
+	dma_buf_put(dmabuf);
+	return ret;
+}
+#endif
 
 static int validate_ioctl_arg(unsigned int cmd, union ion_ioctl_arg *arg)
 {
@@ -162,6 +201,8 @@ long ion_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 	case ION_IOC_IMPORT:
 		data.fd.handle = data.fd.fd;
 		break;
+	case ION_IOC_CUSTOM:
+		return ion_legacy_custom(&data.custom);
 #endif
 	default:
 		return -ENOTTY;

@@ -96,6 +96,47 @@ struct ion_handle_data {
  */
 #define ION_IOC_IMPORT		_IOWR(ION_IOC_MAGIC, 5, struct ion_fd_data)
 
+/**
+ * struct ion_custom_data - metadata passed to/from userspace for a custom ioctl
+ * @cmd:	the custom ioctl function to call
+ * @arg:	additional data to pass to the custom ioctl, typically a user
+ *		pointer to a predefined structure
+ */
+struct ion_custom_data {
+	unsigned int cmd;
+	unsigned long arg;
+};
+
+/**
+ * DOC: ION_IOC_CUSTOM - call architecture specific ion ioctl
+ *
+ * Only the msm cache maintenance commands below are supported.
+ */
+#define ION_IOC_CUSTOM		_IOWR(ION_IOC_MAGIC, 6, struct ion_custom_data)
+
+/**
+ * struct ion_flush_data - data passed to ion for flushing caches
+ * @handle:	handle with data to flush
+ * @fd:		fd to flush
+ * @vaddr:	userspace virtual address mapped with mmap
+ * @offset:	offset into the handle to flush
+ * @length:	length of handle to flush
+ *
+ * The whole buffer is maintained, @vaddr, @offset and @length are ignored.
+ */
+struct ion_flush_data {
+	ion_user_handle_t handle;
+	int fd;
+	void __user *vaddr;
+	unsigned int offset;
+	unsigned int length;
+};
+
+/* Only the number is compared, the size differs for 32-bit userspace */
+#define ION_CUSTOM_CLEAN_CACHES_NR	0
+#define ION_CUSTOM_INV_CACHES_NR	1
+#define ION_CUSTOM_CLEAN_INV_CACHES_NR	2
+
 #endif /* CONFIG_ION_LEGACY */
 
 #endif /* _ION_LEGACY_H */
