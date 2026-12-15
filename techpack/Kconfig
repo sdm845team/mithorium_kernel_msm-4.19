@@ -13,5 +13,6 @@ source "techpack/camera-legacy/Kconfig"
 source "techpack/camera-legacy-m/Kconfig"
 source "techpack/xiaomi-msm8937/Kconfig"
 source "techpack/xiaomi-sdm439/Kconfig"
+source "techpack/bootleg-w2019/Kconfig"
 
 endmenu
